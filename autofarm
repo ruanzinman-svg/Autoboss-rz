@@ -7,7 +7,7 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local GUI_NAME = "RzAutoBossOnlyGui"
+local GUI_NAME = "RzAutoBossFullGui"
 local VERDE_FECHADO = Color3.fromRGB(65, 220, 110)
 
 local NOME_FORMA_SSJ2 = "SSJ2"
@@ -22,10 +22,16 @@ local ORDEM_BOSSES = { "GokuBoss", "VegetaBoss", "BrolyBoss", "FriezaBoss" }
 
 local autoBossAtivo = false
 local allBossesAtivo = false
+local autoBigBangAtivo = false
+local autoDeathSaucerAtivo = false
+local autoKiBlastAtivo = false
 local preBossAtivo = false
 
 local autoBossToken = 0
 local allBossesToken = 0
+local bigBangToken = 0
+local deathSaucerToken = 0
+local kiBlastToken = 0
 local preBossToken = 0
 
 local bloqueioAuraAte = 0
@@ -64,7 +70,7 @@ local function acharRemotesDeSkill()
 		end
 	end
 
-	for _, raiz in ipairs({ ReplicatedStorage, playerGui }) do
+	for _, raiz in ipairs({ ReplicatedStorage, playerGui, LocalPlayer }) do
 		if raiz then
 			for _, d in ipairs(raiz:GetDescendants()) do
 				if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
@@ -78,7 +84,10 @@ local function acharRemotesDeSkill()
 						or string.find(l, "saucer", 1, true)
 						or string.find(l, "morte", 1, true)
 						or string.find(l, "disco", 1, true)
-						or string.find(l, "ki", 1, true) then
+						or string.find(l, "ki", 1, true)
+						or string.find(l, "combat", 1, true)
+						or string.find(l, "ability", 1, true)
+						or string.find(l, "move", 1, true) then
 						adicionar(d)
 					end
 				end
@@ -160,7 +169,6 @@ local function acharAlvoBossAtual()
 
 	return nil, nil
 end
-
 local function estaEmSSJ2(char)
 	if not char then return false end
 	local attr = char:GetAttribute("Form") or char:GetAttribute("Transformation") or LocalPlayer:GetAttribute("Form")
@@ -262,15 +270,28 @@ end
 local function dispararSkill(nomeSkill, hrp, bossParte)
 	local char = LocalPlayer.Character
 	local alvoPos = bossParte and bossParte.Position or (hrp.Position + hrp.CFrame.LookVector * 20)
+	local alvoCFrame = bossParte and CFrame.lookAt(hrp.Position, Vector3.new(alvoPos.X, hrp.Position.Y, alvoPos.Z)) or hrp.CFrame
 
 	pcall(function()
 		if bossParte then
-			hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(alvoPos.X, hrp.Position.Y, alvoPos.Z))
+			hrp.CFrame = alvoCFrame
 		end
 	end)
 
 	acionarToolSeExistir(char, nomeSkill)
 	acionarBotaoSkillNaTela(nomeSkill)
+
+	local aliasesEnvio = { nomeSkill }
+	if string.find(string.lower(nomeSkill), "big", 1, true) then
+		table.insert(aliasesEnvio, "BigBangAttack")
+		table.insert(aliasesEnvio, "BigBang")
+	elseif string.find(string.lower(nomeSkill), "disco", 1, true) or string.find(string.lower(nomeSkill), "death", 1, true) then
+		table.insert(aliasesEnvio, "DeathSaucer")
+		table.insert(aliasesEnvio, "DiscoVoadorDaMorte")
+	elseif string.find(string.lower(nomeSkill), "ki", 1, true) then
+		table.insert(aliasesEnvio, "KiBlast")
+		table.insert(aliasesEnvio, "Ki Blast")
+	end
 
 	for _, rem in ipairs(skillRemotes) do
 		if rem and rem.Parent then
@@ -279,16 +300,19 @@ local function dispararSkill(nomeSkill, hrp, bossParte)
 				if bateComAliases(remLower, nomeSkill) then
 					if rem:IsA("RemoteEvent") then
 						rem:FireServer(alvoPos)
+						rem:FireServer(alvoCFrame)
 						rem:FireServer()
 					elseif rem:IsA("RemoteFunction") then
 						rem:InvokeServer(alvoPos)
 					end
 				else
-					if rem:IsA("RemoteEvent") then
-						rem:FireServer(nomeSkill, alvoPos)
-						rem:FireServer(nomeSkill)
-					elseif rem:IsA("RemoteFunction") then
-						rem:InvokeServer(nomeSkill, alvoPos)
+					for _, alias in ipairs(aliasesEnvio) do
+						if rem:IsA("RemoteEvent") then
+							rem:FireServer(alias, alvoPos)
+							rem:FireServer(alias)
+						elseif rem:IsA("RemoteFunction") then
+							rem:InvokeServer(alias, alvoPos)
+						end
 					end
 				end
 			end)
@@ -362,8 +386,8 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiRoot
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.fromOffset(244, 214)
-mainFrame.Position = UDim2.fromScale(0.03, 0.16)
+mainFrame.Size = UDim2.fromOffset(252, 246)
+mainFrame.Position = UDim2.fromScale(0.03, 0.14)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
 mainFrame.BorderSizePixel = 0
 mainFrame.Active = true
@@ -413,36 +437,41 @@ local miniStroke = Instance.new("UIStroke", miniBtn)
 miniStroke.Thickness = 2
 miniStroke.Color = VERDE_FECHADO
 
-local function criarBotao(texto, yPos)
+local function criarBotaoGrade(texto, xScale, xOffset, wScale, wOffset, yPos)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -20, 0, 38)
-	btn.Position = UDim2.fromOffset(10, yPos)
+	btn.Size = UDim2.new(wScale, wOffset, 0, 34)
+	btn.Position = UDim2.new(xScale, xOffset, 0, yPos)
 	btn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
 	btn.Text = texto
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
+	btn.TextSize = 10
 	btn.Active = true
 	btn.Parent = mainFrame
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 	return btn
 end
 
-local autoBossBtn = criarBotao("Auto Boss: OFF", 42)
-local allBossesBtn = criarBotao("All Bosses: OFF", 86)
-local preBossBtn = criarBotao("Pré-Boss Aura (3s): OFF", 130)
+local autoBossBtn = criarBotaoGrade("Auto Boss: OFF", 0, 10, 0.5, -14, 42)
+local allBossesBtn = criarBotaoGrade("All Bosses: OFF", 0.5, 4, 0.5, -14, 42)
+
+local autoBigBangBtn = criarBotaoGrade("Auto Big Bang: OFF", 0, 10, 0.5, -14, 82)
+local autoDeathSaucerBtn = criarBotaoGrade("Auto Death Saucer: OFF", 0.5, 4, 0.5, -14, 82)
+
+local autoKiBlastBtn = criarBotaoGrade("Auto Ki Blast: OFF", 0, 10, 0.5, -14, 122)
+local preBossBtn = criarBotaoGrade("Pré-Boss (3s): OFF", 0.5, 4, 0.5, -14, 122)
 
 local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, -20, 0, 26)
-statusLbl.Position = UDim2.fromOffset(10, 176)
+statusLbl.Size = UDim2.new(1, -20, 0, 32)
+statusLbl.Position = UDim2.fromOffset(10, 166)
 statusLbl.BackgroundTransparency = 1
 statusLbl.Text = "Estado: pronto"
 statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
 statusLbl.Font = Enum.Font.Gotham
 statusLbl.TextSize = 11
 statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl.TextWrapped = true
 statusLbl.Parent = mainFrame
-
 RunService.Heartbeat:Connect(function()
 	local char = LocalPlayer.Character
 	if char ~= ultimoCharacterVisto then
@@ -488,6 +517,30 @@ end
 rzLogoBtn.MouseButton1Click:Connect(fecharHub)
 miniBtn.MouseButton1Click:Connect(abrirHub)
 
+local function executarCicloAtaque(char, hrp, bossParte, agora, estado)
+	posicionarAutoBoss(hrp, bossParte, agora)
+
+	if (agora - estado.ssj2) >= 1.5 then
+		estado.ssj2 = agora
+		tentarGarantirSSJ2(char)
+	end
+
+	if (agora - estado.bigBang) >= COOLDOWN_BIGBANG then
+		estado.bigBang = agora
+		dispararSkill(NOME_SKILL_BIGBANG, hrp, bossParte)
+	end
+
+	if (agora - estado.deathSaucer) >= COOLDOWN_DEATHSAUCER then
+		estado.deathSaucer = agora
+		dispararSkill(NOME_SKILL_DEATHSAUCER, hrp, bossParte)
+	end
+
+	if (agora - estado.kiBlast) >= COOLDOWN_KIBLAST then
+		estado.kiBlast = agora
+		dispararSkill(NOME_SKILL_KIBLAST, hrp, bossParte)
+	end
+end
+
 preBossBtn.MouseButton1Click:Connect(function()
 	preBossAtivo = not preBossAtivo
 	preBossToken += 1
@@ -495,7 +548,7 @@ preBossBtn.MouseButton1Click:Connect(function()
 
 	if preBossAtivo then
 		bloqueioAuraAte = os.clock() + TEMPO_PRE_BOSS_SEG
-		preBossBtn.Text = "Pré-Boss Aura (3s): ON"
+		preBossBtn.Text = "Pré-Boss (3s): ON"
 		preBossBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
 
 		task.spawn(function()
@@ -522,7 +575,7 @@ preBossBtn.MouseButton1Click:Connect(function()
 		end)
 	else
 		bloqueioAuraAte = 0
-		preBossBtn.Text = "Pré-Boss Aura (3s): OFF"
+		preBossBtn.Text = "Pré-Boss (3s): OFF"
 		preBossBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
 		statusLbl.Text = "Estado: Pré-Boss desligado"
 		statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
@@ -539,10 +592,7 @@ autoBossBtn.MouseButton1Click:Connect(function()
 		autoBossBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
 
 		task.spawn(function()
-			local ultimoBigBang = 0
-			local ultimoDeathSaucer = 0
-			local ultimoKiBlast = 0
-			local ultimaSsj2 = 0
+			local estado = { bigBang = 0, deathSaucer = 0, kiBlast = 0, ssj2 = 0 }
 
 			while autoBossAtivo and tk == autoBossToken do
 				pcall(function()
@@ -557,28 +607,7 @@ autoBossBtn.MouseButton1Click:Connect(function()
 					local bossParte, bossNome = acharAlvoBossAtual()
 
 					if char and hrp and hum and hum.Health > 0 and bossParte then
-						posicionarAutoBoss(hrp, bossParte, agora)
-
-						if (agora - ultimaSsj2) >= 1.5 then
-							ultimaSsj2 = agora
-							tentarGarantirSSJ2(char)
-						end
-
-						if (agora - ultimoBigBang) >= COOLDOWN_BIGBANG then
-							ultimoBigBang = agora
-							dispararSkill(NOME_SKILL_BIGBANG, hrp, bossParte)
-						end
-
-						if (agora - ultimoDeathSaucer) >= COOLDOWN_DEATHSAUCER then
-							ultimoDeathSaucer = agora
-							dispararSkill(NOME_SKILL_DEATHSAUCER, hrp, bossParte)
-						end
-
-						if (agora - ultimoKiBlast) >= COOLDOWN_KIBLAST then
-							ultimoKiBlast = agora
-							dispararSkill(NOME_SKILL_KIBLAST, hrp, bossParte)
-						end
-
+						executarCicloAtaque(char, hrp, bossParte, agora, estado)
 						statusLbl.Text = "Estado: Auto Boss -> " .. tostring(bossNome)
 						statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
 					else
@@ -606,10 +635,7 @@ allBossesBtn.MouseButton1Click:Connect(function()
 
 		task.spawn(function()
 			local indice = 1
-			local ultimoBigBang = 0
-			local ultimoDeathSaucer = 0
-			local ultimoKiBlast = 0
-			local ultimaSsj2 = 0
+			local estado = { bigBang = 0, deathSaucer = 0, kiBlast = 0, ssj2 = 0 }
 
 			while allBossesAtivo and tk == allBossesToken do
 				pcall(function()
@@ -630,28 +656,7 @@ allBossesBtn.MouseButton1Click:Connect(function()
 					local _, bossParte = getBossModelEParte(nomeAlvo)
 
 					if bossParte then
-						posicionarAutoBoss(hrp, bossParte, agora)
-
-						if (agora - ultimaSsj2) >= 1.5 then
-							ultimaSsj2 = agora
-							tentarGarantirSSJ2(char)
-						end
-
-						if (agora - ultimoBigBang) >= COOLDOWN_BIGBANG then
-							ultimoBigBang = agora
-							dispararSkill(NOME_SKILL_BIGBANG, hrp, bossParte)
-						end
-
-						if (agora - ultimoDeathSaucer) >= COOLDOWN_DEATHSAUCER then
-							ultimoDeathSaucer = agora
-							dispararSkill(NOME_SKILL_DEATHSAUCER, hrp, bossParte)
-						end
-
-						if (agora - ultimoKiBlast) >= COOLDOWN_KIBLAST then
-							ultimoKiBlast = agora
-							dispararSkill(NOME_SKILL_KIBLAST, hrp, bossParte)
-						end
-
+						executarCicloAtaque(char, hrp, bossParte, agora, estado)
 						statusLbl.Text = string.format("Estado: [%d/4] %s", indice, nomeAlvo)
 						statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
 					else
@@ -669,5 +674,150 @@ allBossesBtn.MouseButton1Click:Connect(function()
 	else
 		allBossesBtn.Text = "All Bosses: OFF"
 		allBossesBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
+	end
+end)
+
+autoBigBangBtn.MouseButton1Click:Connect(function()
+	autoBigBangAtivo = not autoBigBangAtivo
+	bigBangToken += 1
+	local tk = bigBangToken
+
+	if autoBigBangAtivo then
+		autoBigBangBtn.Text = "Auto Big Bang: ON"
+		autoBigBangBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
+
+		task.spawn(function()
+			local ultimoDisparo = 0
+			local ultimaSsj2 = 0
+
+			while autoBigBangAtivo and tk == bigBangToken do
+				pcall(function()
+					local agora = os.clock()
+					if farmandoAuraAgora() then
+						return
+					end
+
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local bossParte, bossNome = acharAlvoBossAtual()
+
+					if char and hrp and hum and hum.Health > 0 then
+						if bossParte then
+							posicionarAutoBoss(hrp, bossParte, agora)
+						end
+						if (agora - ultimaSsj2) >= 1.5 then
+							ultimaSsj2 = agora
+							tentarGarantirSSJ2(char)
+						end
+						if (agora - ultimoDisparo) >= COOLDOWN_BIGBANG then
+							ultimoDisparo = agora
+							dispararSkill(NOME_SKILL_BIGBANG, hrp, bossParte)
+							statusLbl.Text = "Estado: Big Bang -> " .. tostring(bossNome or "Alvo")
+							statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
+						end
+					end
+				end)
+				task.wait(0.12)
+			end
+		end)
+	else
+		autoBigBangBtn.Text = "Auto Big Bang: OFF"
+		autoBigBangBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
+	end
+end)
+
+autoDeathSaucerBtn.MouseButton1Click:Connect(function()
+	autoDeathSaucerAtivo = not autoDeathSaucerAtivo
+	deathSaucerToken += 1
+	local tk = deathSaucerToken
+
+	if autoDeathSaucerAtivo then
+		autoDeathSaucerBtn.Text = "Auto Death Saucer: ON"
+		autoDeathSaucerBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
+
+		task.spawn(function()
+			local ultimoDisparo = 0
+			local ultimaSsj2 = 0
+
+			while autoDeathSaucerAtivo and tk == deathSaucerToken do
+				pcall(function()
+					local agora = os.clock()
+					if farmandoAuraAgora() then
+						return
+					end
+
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local bossParte, bossNome = acharAlvoBossAtual()
+
+					if char and hrp and hum and hum.Health > 0 then
+						if bossParte then
+							posicionarAutoBoss(hrp, bossParte, agora)
+						end
+						if (agora - ultimaSsj2) >= 1.5 then
+							ultimaSsj2 = agora
+							tentarGarantirSSJ2(char)
+						end
+						if (agora - ultimoDisparo) >= COOLDOWN_DEATHSAUCER then
+							ultimoDisparo = agora
+							dispararSkill(NOME_SKILL_DEATHSAUCER, hrp, bossParte)
+							statusLbl.Text = "Estado: Death Saucer -> " .. tostring(bossNome or "Alvo")
+							statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
+						end
+					end
+				end)
+				task.wait(0.1)
+			end
+		end)
+	else
+		autoDeathSaucerBtn.Text = "Auto Death Saucer: OFF"
+		autoDeathSaucerBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
+	end
+end)
+
+autoKiBlastBtn.MouseButton1Click:Connect(function()
+	autoKiBlastAtivo = not autoKiBlastAtivo
+	kiBlastToken += 1
+	local tk = kiBlastToken
+
+	if autoKiBlastAtivo then
+		autoKiBlastBtn.Text = "Auto Ki Blast: ON"
+		autoKiBlastBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
+
+		task.spawn(function()
+			local ultimoDisparo = 0
+
+			while autoKiBlastAtivo and tk == kiBlastToken do
+				pcall(function()
+					if farmandoAuraAgora() then
+						return
+					end
+
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local bossParte, bossNome = acharAlvoBossAtual()
+
+					if char and hrp and hum and hum.Health > 0 then
+						if bossParte then
+							posicionarAutoBoss(hrp, bossParte, os.clock())
+						end
+						local agora = os.clock()
+						if (agora - ultimoDisparo) >= COOLDOWN_KIBLAST then
+							ultimoDisparo = agora
+							dispararSkill(NOME_SKILL_KIBLAST, hrp, bossParte)
+							statusLbl.Text = "Estado: Ki Blast -> " .. tostring(bossNome or "Alvo")
+							statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
+						end
+					end
+				end)
+				task.wait(0.08)
+			end
+		end)
+	else
+		autoKiBlastBtn.Text = "Auto Ki Blast: OFF"
+		autoKiBlastBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
 	end
 end)
