@@ -13,7 +13,7 @@ local VERDE_FECHADO = Color3.fromRGB(65, 220, 110)
 local NOME_FORMA_SSJ2 = "SSJ2"
 local NOME_SKILL_BIGBANG = "Big Bang Attack"
 local NOME_SKILL_DEATHSAUCER = "Disco Voador da Morte"
-local NOME_SKILL_KIBLAST = "KiBurst"
+local NOME_SKILL_KIBLAST = "KiBlast"
 local COOLDOWN_BIGBANG = 3.0
 local COOLDOWN_DEATHSAUCER = 1.2
 local COOLDOWN_KIBLAST = 0.25
@@ -22,6 +22,7 @@ local ORDEM_BOSSES = { "GokuBoss", "VegetaBoss", "BrolyBoss", "FriezaBoss" }
 
 local autoBossAtivo = false
 local allBossesAtivo = false
+local autoFriezaAtivo = false
 local autoBigBangAtivo = false
 local autoDeathSaucerAtivo = false
 local autoKiBlastAtivo = false
@@ -29,6 +30,7 @@ local preBossAtivo = false
 
 local autoBossToken = 0
 local allBossesToken = 0
+local friezaToken = 0
 local bigBangToken = 0
 local deathSaucerToken = 0
 local kiBlastToken = 0
@@ -336,7 +338,7 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiRoot
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.fromOffset(252, 246)
+mainFrame.Size = UDim2.fromOffset(252, 286)
 mainFrame.Position = UDim2.fromScale(0.03, 0.14)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
 mainFrame.BorderSizePixel = 0
@@ -405,15 +407,17 @@ end
 local autoBossBtn = criarBotaoGrade("Auto Boss: OFF", 0, 10, 0.5, -14, 42)
 local allBossesBtn = criarBotaoGrade("All Bosses: OFF", 0.5, 4, 0.5, -14, 42)
 
-local autoBigBangBtn = criarBotaoGrade("Auto Big Bang: OFF", 0, 10, 0.5, -14, 82)
-local autoDeathSaucerBtn = criarBotaoGrade("Auto Death Saucer: OFF", 0.5, 4, 0.5, -14, 82)
+local autoFriezaBtn = criarBotaoGrade("Auto FriezaBoss: OFF", 0, 10, 0.5, -14, 82)
+local preBossBtn = criarBotaoGrade("Pré-Boss (3s): OFF", 0.5, 4, 0.5, -14, 82)
 
-local autoKiBlastBtn = criarBotaoGrade("Auto Ki Blast: OFF", 0, 10, 0.5, -14, 122)
-local preBossBtn = criarBotaoGrade("Pré-Boss (3s): OFF", 0.5, 4, 0.5, -14, 122)
+local autoBigBangBtn = criarBotaoGrade("Auto Big Bang: OFF", 0, 10, 0.5, -14, 122)
+local autoDeathSaucerBtn = criarBotaoGrade("Auto Death Saucer: OFF", 0.5, 4, 0.5, -14, 122)
+
+local autoKiBlastBtn = criarBotaoGrade("Auto Ki Blast: OFF", 0, 10, 1, -20, 162)
 
 local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, -20, 0, 32)
-statusLbl.Position = UDim2.fromOffset(10, 166)
+statusLbl.Size = UDim2.new(1, -20, 0, 34)
+statusLbl.Position = UDim2.fromOffset(10, 206)
 statusLbl.BackgroundTransparency = 1
 statusLbl.Text = "Estado: pronto"
 statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
@@ -624,6 +628,48 @@ allBossesBtn.MouseButton1Click:Connect(function()
 	else
 		allBossesBtn.Text = "All Bosses: OFF"
 		allBossesBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
+	end
+end)
+
+autoFriezaBtn.MouseButton1Click:Connect(function()
+	autoFriezaAtivo = not autoFriezaAtivo
+	friezaToken += 1
+	local tk = friezaToken
+
+	if autoFriezaAtivo then
+		autoFriezaBtn.Text = "Auto FriezaBoss: ON"
+		autoFriezaBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
+
+		task.spawn(function()
+			local estado = { bigBang = 0, deathSaucer = 0, kiBlast = 0, ssj2 = 0 }
+
+			while autoFriezaAtivo and tk == friezaToken do
+				pcall(function()
+					local agora = os.clock()
+					if farmandoAuraAgora() then
+						return
+					end
+
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local _, bossParte = getBossModelEParte("FriezaBoss")
+
+					if char and hrp and hum and hum.Health > 0 and bossParte then
+						executarCicloAtaque(char, hrp, bossParte, agora, estado)
+						statusLbl.Text = "Estado: Auto FriezaBoss -> FriezaBoss"
+						statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
+					else
+						statusLbl.Text = "Estado: aguardando FriezaBoss..."
+						statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
+					end
+				end)
+				task.wait(0.1)
+			end
+		end)
+	else
+		autoFriezaBtn.Text = "Auto FriezaBoss: OFF"
+		autoFriezaBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
 	end
 end)
 
