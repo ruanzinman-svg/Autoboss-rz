@@ -13,7 +13,8 @@ local VERDE_FECHADO = Color3.fromRGB(65, 220, 110)
 local NOME_FORMA_SSJ2 = "SSJ2"
 local NOME_SKILL_BIGBANG = "Big Bang Attack"
 local NOME_SKILL_DEATHSAUCER = "Disco Voador da Morte"
-local NOME_SKILL_KIBLAST = "KiBlast"
+local NOME_SKILL_KIBLAST = "KiBurst"
+
 local COOLDOWN_BIGBANG = 3.0
 local COOLDOWN_DEATHSAUCER = 1.2
 local COOLDOWN_KIBLAST = 0.25
@@ -22,7 +23,6 @@ local ORDEM_BOSSES = { "GokuBoss", "VegetaBoss", "BrolyBoss", "FriezaBoss" }
 
 local autoBossAtivo = false
 local allBossesAtivo = false
-local autoFriezaAtivo = false
 local autoBigBangAtivo = false
 local autoDeathSaucerAtivo = false
 local autoKiBlastAtivo = false
@@ -30,13 +30,13 @@ local preBossAtivo = false
 
 local autoBossToken = 0
 local allBossesToken = 0
-local friezaToken = 0
 local bigBangToken = 0
 local deathSaucerToken = 0
 local kiBlastToken = 0
 local preBossToken = 0
 
 local bloqueioAuraAte = 0
+local recarregandoEnergia = false
 local ultimoCharacterVisto = nil
 local estavaMortoAntes = false
 
@@ -122,8 +122,90 @@ local function acharRemoteTransform()
 	return nil
 end
 
+local function acharRemoteEnergia()
+	if farmAura then return farmAura end
+	if not systemFolder then return nil end
+	for _, nome in ipairs({ "Charge", "ChargeKi", "Energy", "KiCharge", "FarmAura" }) do
+		local r = systemFolder:FindFirstChild(nome, true)
+		if r and (r:IsA("RemoteEvent") or r:IsA("RemoteFunction")) then
+			return r
+		end
+	end
+	return nil
+end
+
 local skillRemotes = coletarRemotesDeHabilidades()
 local transformRemote = acharRemoteTransform()
+local energiaRemote = acharRemoteEnergia()
+
+local function lerEnergiaAtual()
+	local char = LocalPlayer.Character
+	local nomesAtuais = { "Ki", "Energy", "Energia", "Chakra", "Mana", "Power", "Stamina" }
+	local nomesMax = { "MaxKi", "MaxEnergy", "MaxEnergia", "MaxChakra", "MaxMana", "MaxPower", "MaxStamina" }
+
+	for _, cont in ipairs({ char, LocalPlayer, LocalPlayer:FindFirstChild("leaderstats"), LocalPlayer:FindFirstChild("Stats"), LocalPlayer:FindFirstChild("Data") }) do
+		if cont then
+			for i, n in ipairs(nomesAtuais) do
+				local attr = cont:GetAttribute(n)
+				local maxAttr = cont:GetAttribute(nomesMax[i])
+				if typeof(attr) == "number" and typeof(maxAttr) == "number" and maxAttr > 0 then
+					return attr, maxAttr
+				end
+				local val = cont:FindFirstChild(n)
+				local maxVal = cont:FindFirstChild(nomesMax[i])
+				if val and val:IsA("ValueBase") and maxVal and maxVal:IsA("ValueBase") then
+					local v = tonumber(val.Value)
+					local m = tonumber(maxVal.Value)
+					if v and m and m > 0 then
+						return v, m
+					end
+				end
+			end
+		end
+	end
+
+	return nil, nil
+end
+
+local function precisaRecarregarEnergia()
+	local atual, maximo = lerEnergiaAtual()
+	if not atual or not maximo then
+		recarregandoEnergia = false
+		return false, 100
+	end
+
+	local pct = (atual / maximo) * 100
+
+	if recarregandoEnergia then
+		if atual >= maximo or pct >= 99.5 then
+			recarregandoEnergia = false
+			return false, pct
+		end
+		return true, pct
+	else
+		if atual <= 0 or pct <= 5 then
+			recarregandoEnergia = true
+			return true, pct
+		end
+		return false, pct
+	end
+end
+
+local function recarregarAgora()
+	if energiaRemote then
+		pcall(function()
+			if energiaRemote:IsA("RemoteEvent") then
+				energiaRemote:FireServer()
+			elseif energiaRemote:IsA("RemoteFunction") then
+				energiaRemote:InvokeServer()
+			end
+		end)
+	elseif farmAura then
+		pcall(function()
+			farmAura:FireServer()
+		end)
+	end
+end
 
 local function getBossModelEParte(nomeBoss)
 	local world = Workspace:FindFirstChild("World")
@@ -322,6 +404,24 @@ local function farmandoAuraAgora()
 	return os.clock() < bloqueioAuraAte
 end
 
+local function emPausaPorAuraOuEnergia(statusLbl)
+	if farmandoAuraAgora() then
+		return true
+	end
+
+	local precisa, pct = precisaRecarregarEnergia()
+	if precisa then
+		recarregarAgora()
+		if statusLbl then
+			statusLbl.Text = string.format("Estado: Recarregando energia %.0f%%...", pct)
+			statusLbl.TextColor3 = Color3.fromRGB(100, 200, 255)
+		end
+		return true
+	end
+
+	return false
+end
+
 pcall(function()
 	for _, parent in ipairs({ playerGui, CoreGui, guiRoot }) do
 		if parent then
@@ -338,7 +438,7 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiRoot
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.fromOffset(252, 286)
+mainFrame.Size = UDim2.fromOffset(252, 246)
 mainFrame.Position = UDim2.fromScale(0.03, 0.14)
 mainFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
 mainFrame.BorderSizePixel = 0
@@ -407,17 +507,15 @@ end
 local autoBossBtn = criarBotaoGrade("Auto Boss: OFF", 0, 10, 0.5, -14, 42)
 local allBossesBtn = criarBotaoGrade("All Bosses: OFF", 0.5, 4, 0.5, -14, 42)
 
-local autoFriezaBtn = criarBotaoGrade("Auto FriezaBoss: OFF", 0, 10, 0.5, -14, 82)
-local preBossBtn = criarBotaoGrade("Pré-Boss (3s): OFF", 0.5, 4, 0.5, -14, 82)
+local autoBigBangBtn = criarBotaoGrade("Auto Big Bang: OFF", 0, 10, 0.5, -14, 82)
+local autoDeathSaucerBtn = criarBotaoGrade("Auto Death Saucer: OFF", 0.5, 4, 0.5, -14, 82)
 
-local autoBigBangBtn = criarBotaoGrade("Auto Big Bang: OFF", 0, 10, 0.5, -14, 122)
-local autoDeathSaucerBtn = criarBotaoGrade("Auto Death Saucer: OFF", 0.5, 4, 0.5, -14, 122)
-
-local autoKiBlastBtn = criarBotaoGrade("Auto Ki Blast: OFF", 0, 10, 1, -20, 162)
+local autoKiBlastBtn = criarBotaoGrade("Auto Ki Blast: OFF", 0, 10, 0.5, -14, 122)
+local preBossBtn = criarBotaoGrade("Pré-Boss (3s): OFF", 0.5, 4, 0.5, -14, 122)
 
 local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, -20, 0, 34)
-statusLbl.Position = UDim2.fromOffset(10, 206)
+statusLbl.Size = UDim2.new(1, -20, 0, 32)
+statusLbl.Position = UDim2.fromOffset(10, 166)
 statusLbl.BackgroundTransparency = 1
 statusLbl.Text = "Estado: pronto"
 statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
@@ -551,7 +649,7 @@ autoBossBtn.MouseButton1Click:Connect(function()
 			while autoBossAtivo and tk == autoBossToken do
 				pcall(function()
 					local agora = os.clock()
-					if farmandoAuraAgora() then
+					if emPausaPorAuraOuEnergia(statusLbl) then
 						return
 					end
 
@@ -594,7 +692,7 @@ allBossesBtn.MouseButton1Click:Connect(function()
 			while allBossesAtivo and tk == allBossesToken do
 				pcall(function()
 					local agora = os.clock()
-					if farmandoAuraAgora() then
+					if emPausaPorAuraOuEnergia(statusLbl) then
 						return
 					end
 
@@ -631,48 +729,6 @@ allBossesBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-autoFriezaBtn.MouseButton1Click:Connect(function()
-	autoFriezaAtivo = not autoFriezaAtivo
-	friezaToken += 1
-	local tk = friezaToken
-
-	if autoFriezaAtivo then
-		autoFriezaBtn.Text = "Auto FriezaBoss: ON"
-		autoFriezaBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 72)
-
-		task.spawn(function()
-			local estado = { bigBang = 0, deathSaucer = 0, kiBlast = 0, ssj2 = 0 }
-
-			while autoFriezaAtivo and tk == friezaToken do
-				pcall(function()
-					local agora = os.clock()
-					if farmandoAuraAgora() then
-						return
-					end
-
-					local char = LocalPlayer.Character
-					local hrp = char and char:FindFirstChild("HumanoidRootPart")
-					local hum = char and char:FindFirstChildOfClass("Humanoid")
-					local _, bossParte = getBossModelEParte("FriezaBoss")
-
-					if char and hrp and hum and hum.Health > 0 and bossParte then
-						executarCicloAtaque(char, hrp, bossParte, agora, estado)
-						statusLbl.Text = "Estado: Auto FriezaBoss -> FriezaBoss"
-						statusLbl.TextColor3 = Color3.fromRGB(120, 235, 155)
-					else
-						statusLbl.Text = "Estado: aguardando FriezaBoss..."
-						statusLbl.TextColor3 = Color3.fromRGB(220, 225, 238)
-					end
-				end)
-				task.wait(0.1)
-			end
-		end)
-	else
-		autoFriezaBtn.Text = "Auto FriezaBoss: OFF"
-		autoFriezaBtn.BackgroundColor3 = Color3.fromRGB(145, 42, 46)
-	end
-end)
-
 autoBigBangBtn.MouseButton1Click:Connect(function()
 	autoBigBangAtivo = not autoBigBangAtivo
 	bigBangToken += 1
@@ -689,7 +745,7 @@ autoBigBangBtn.MouseButton1Click:Connect(function()
 			while autoBigBangAtivo and tk == bigBangToken do
 				pcall(function()
 					local agora = os.clock()
-					if farmandoAuraAgora() then
+					if emPausaPorAuraOuEnergia(statusLbl) then
 						return
 					end
 
@@ -739,7 +795,7 @@ autoDeathSaucerBtn.MouseButton1Click:Connect(function()
 			while autoDeathSaucerAtivo and tk == deathSaucerToken do
 				pcall(function()
 					local agora = os.clock()
-					if farmandoAuraAgora() then
+					if emPausaPorAuraOuEnergia(statusLbl) then
 						return
 					end
 
@@ -787,7 +843,7 @@ autoKiBlastBtn.MouseButton1Click:Connect(function()
 
 			while autoKiBlastAtivo and tk == kiBlastToken do
 				pcall(function()
-					if farmandoAuraAgora() then
+					if emPausaPorAuraOuEnergia(statusLbl) then
 						return
 					end
 
